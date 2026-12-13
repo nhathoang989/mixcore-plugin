@@ -23,6 +23,7 @@ This document covers the **function/backend implementation** of AI chat: hub con
 | Auth | **Anonymous-friendly** — `SiteWikiHub` has no `[Authorize]` and its endpoint is mapped without `.RequireAuthorization()`, so anonymous visitors connect and chat (the hub falls back to `Context.ConnectionId`). A JWT (`localStorage['mix_access_token']`) is **optional** — it enables user-scoped server history. |
 | Invoke method | `AskAI(message, sessionId, provider, model, thinking)` — **5 args**. SignalR does **not** apply C# default values, so the client must pass all five (pass `null` for unused trailing args). A short arg list (e.g. just `message`) fails binding → "cannot invoke AskAI". |
 | `provider` / `model` / `thinking` | Can be `null` (hub uses configured defaults) |
+| Enabled? | **Off until the site creates an enabled `default` profile** (see §9b). Otherwise every ask returns `ReceiveError` with `code: "assistant_not_enabled"`. Check `IsAssistantEnabled(null)` after connect. |
 | History method | `LoadHistory(sessionId?)` → `{ sessionId, messages: [{role, content}] }` — call after connect to restore server-side conversation |
 | Event: chunk | `ReceiveChunk` — payload: `string` |
 | Event: done | `ReceiveComplete` — payload: `{ content, success, planId, error }` |
@@ -310,6 +311,56 @@ suggBtn.addEventListener('click', function () {
     input.focus();
 });
 ```
+
+---
+
+## 9b. Site Assistant Profiles and Form Filling
+
+> ⚠️ **The public assistant is off until the site enables it.** Without an enabled profile, `AskAI` and
+> `AskAssistant` answer with `ReceiveError { title: "Assistant unavailable", code: "assistant_not_enabled" }`
+> and run nothing. Call `IsAssistantEnabled(profile)` (`null` = default) after connect and hide the widget
+> when it returns `false`.
+
+A site admin creates a **profile** (REST; Owner/Administrators of that site). Key `default` is the assistant
+plain `AskAI` uses; any other key is used through `AskAssistant`:
+
+```http
+PUT /api/v1/ai/site-assistants/{tenantId}/default
+{ "instructions": "Answer questions about our menu and opening hours.", "allowedTools": "", "enabled": true }
+
+PUT /api/v1/ai/site-assistants/{tenantId}/trip-planner
+{ "displayName": "Trip planner",
+  "instructions": "Help visitors plan a trip. Ask for destination, dates and budget.",
+  "allowedTools": "search\nquery_table\nget_page_*",
+  "allowFormFill": true, "enabled": true }
+```
+
+`allowedTools` is one tool name per line (a trailing `*` matches a prefix); empty means the built-in
+read-only list (knowledge search, MixDB row reads, published page/post/module reads). `query_table` reads any
+MixDB table of the site, so if the site has private tables (e.g. form submissions) list narrower tools. Only
+list write tools such as `create_row` if anonymous visitors should be able to run them.
+
+The page then calls `AskAssistant` (one object argument) instead of `AskAI`. Streaming handlers are the same.
+With `allowFormFill` on, the page can declare a form; the assistant fills it through `ReceiveFormFields`
+and the visitor submits it themselves:
+
+```html
+<script src="/js/mix-assistant-form.js"></script>
+<script>
+  const form = document.getElementById('trip-form');      // inputs need name="" attributes
+  MixAssistantForm.bind(hub, form);                         // applies ReceiveFormFields { formId, values }
+  // instead of hub.invoke('AskAI', ...):
+  MixAssistantForm.ask(hub, text, { profile: 'trip-planner', sessionId: sid, form });
+</script>
+```
+
+- `MixAssistantForm.describe(form)` builds `{ id, fields: [{ name, label, type, required, options }] }` from the
+  inputs (labels, `<select>`/radio options, `required`). Skip an input with `data-assistant-ignore`; add a hint
+  with `data-assistant-hint`.
+- The server fills only declared fields, enforces select/radio options and caps values at 2000 characters.
+- Each profile has its own server-side conversation: use `LoadAssistantHistory(sid, profile)` /
+  `ClearAssistantHistory(sid, profile)` instead of `LoadHistory` / `ClearHistory`.
+- An unknown or disabled profile key gets the `assistant_not_enabled` error; it never falls back to another profile.
 
 ---
 
