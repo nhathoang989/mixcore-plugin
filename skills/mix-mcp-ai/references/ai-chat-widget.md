@@ -313,6 +313,40 @@ suggBtn.addEventListener('click', function () {
 
 ---
 
+## 9a. Voice Input (optional)
+
+A mic button that turns speech into text in the message box. It uses the anonymous speech-to-text API, which
+works in every modern browser (Chrome, Edge, Firefox, Safari) and spends the site's configured STT model.
+
+- `GET /api/v1/ai/public/speech/status` → `{ enabled, maxBytes, mimeTypes }`
+- `POST /api/v1/ai/public/speech/transcribe` (multipart field `file`) → `{ text }`; errors are `{ error }` with a message safe to show
+
+The endpoint is **off by default**: an admin sets `AIConfigurations.PublicSpeech.Enabled = true` in
+`ai-settings.json` and picks a Default STT model in AI Settings. Until then `status.enabled` is false and the
+helper keeps the button hidden, so it is safe to ship the button on every widget.
+
+Use the served helper instead of writing MediaRecorder code (put both tags in the template `content`, see §10):
+
+```html
+<button type="button" id="chatMic" aria-label="Speak" hidden>
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>
+</button>
+<script src="/js/mix-speech.js"></script>
+<script>
+  MixSpeech.attach(document.getElementById('chatMic'), input, {
+    onError: function (msg) { showError(msg); },   // optional; default logs to the console
+    maxSeconds: 60                                 // optional auto-stop
+  });
+  // Text is appended to the input and an `input` event is fired, so setSend() style updaters run.
+</script>
+```
+
+Style states with `[data-state="recording"]` / `[data-state="busy"]` on the button. The same helper works on any
+page (search boxes, forms): `MixSpeech.attach(button, inputOrTextarea)`, or `MixSpeech.start()` →
+`rec.stop()` → `MixSpeech.transcribe(blob)` for custom flows.
+
+---
+
 ## 10. CRITICAL: Template Content Field
 
 Widget templates deployed via `create_template(folderType: "Widgets")` are rendered with `Html.PartialAsync`. The `styles` and `scripts` parameters are silently discarded in this context.
