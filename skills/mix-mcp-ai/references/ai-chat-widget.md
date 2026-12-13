@@ -313,6 +313,47 @@ suggBtn.addEventListener('click', function () {
 
 ---
 
+## 9b. Site Assistant Profiles and Form Filling (optional)
+
+`AskAI` always runs the **default** site assistant: read-only tools (knowledge-base search, MixDB row reads,
+published page/post/module reads). It cannot create, change or delete data. To give a page its own assistant,
+a site admin creates a **profile** (REST, Owner/Administrators role):
+
+```http
+PUT /api/v1/ai/site-assistants/{tenantId}/trip-planner
+{ "displayName": "Trip planner",
+  "instructions": "Help visitors plan a trip. Ask for destination, dates and budget.",
+  "allowedTools": "search\nquery_table\nget_page_*",
+  "allowFormFill": true, "enabled": true }
+```
+
+`allowedTools` is one tool name per line (a trailing `*` matches a prefix); leave it empty for the read-only
+default. Only list write tools such as `create_row` if anonymous visitors should be able to run them.
+
+The page then calls `AskAssistant` (one object argument) instead of `AskAI`. Streaming handlers are the same.
+With `allowFormFill` on, the page can declare a form; the assistant fills it through `ReceiveFormFields`
+and the visitor submits it themselves:
+
+```html
+<script src="/js/mix-assistant-form.js"></script>
+<script>
+  const form = document.getElementById('trip-form');      // inputs need name="" attributes
+  MixAssistantForm.bind(hub, form);                         // applies ReceiveFormFields { formId, values }
+  // instead of hub.invoke('AskAI', ...):
+  MixAssistantForm.ask(hub, text, { profile: 'trip-planner', sessionId: sid, form });
+</script>
+```
+
+- `MixAssistantForm.describe(form)` builds `{ id, fields: [{ name, label, type, required, options }] }` from the
+  inputs (labels, `<select>`/radio options, `required`). Skip an input with `data-assistant-ignore`; add a hint
+  with `data-assistant-hint`.
+- The server fills only declared fields, enforces select/radio options and caps values at 2000 characters.
+- Each profile has its own server-side conversation: use `LoadAssistantHistory(sid, profile)` /
+  `ClearAssistantHistory(sid, profile)` instead of `LoadHistory` / `ClearHistory`.
+- An unknown or disabled profile key silently runs as the default assistant.
+
+---
+
 ## 10. CRITICAL: Template Content Field
 
 Widget templates deployed via `create_template(folderType: "Widgets")` are rendered with `Html.PartialAsync`. The `styles` and `scripts` parameters are silently discarded in this context.
