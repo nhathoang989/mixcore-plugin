@@ -40,6 +40,32 @@ For Razor authoring rules (escaping, partials, sections), see [razor-rules.md](r
 
 > The public submit endpoint resolves the owning DataSource from the table itself, so the form needs **only** `data-mixdb-table` — no `data-mixdb-datasource` is required.
 
+### Buttons inside a form — use `<a>` for every non-submit action
+
+🚨 Inside a `<form>`, any control that is **not** the submit action (next/back step, add/remove row, toggle, quantity +/-, clear, open modal, etc.) must be an `<a>` styled as a button — **never a `<button>`**. A `<button>` with no `type` defaults to `type="submit"`, so clicking it submits the form (fires the `frm-mixdb-ajax` handler, posts a half-filled row, or reloads the page). Keep exactly **one** `<button type="submit">` for the real submit.
+
+```html
+<form class="frm-mixdb-ajax" data-mixdb-table="<site_name>_orders">
+  <a href="#" role="button" class="btn btn-secondary js-qty-minus">−</a>
+  <input name="quantity" type="number" value="1" />
+  <a href="#" role="button" class="btn btn-secondary js-qty-plus">+</a>
+  <a href="#" role="button" class="btn btn-link js-next-step">Next</a>
+  <button type="submit" class="btn btn-primary">Place order</button>
+</form>
+```
+
+```javascript
+// Action links: always preventDefault so href="#" doesn't jump/scroll
+form.querySelector('.js-next-step').addEventListener('click', function (e) {
+    e.preventDefault();
+    // ...show next step
+});
+```
+
+- ✅ `<a href="#" role="button">` + `e.preventDefault()` in its click handler for every in-form action.
+- ✅ One `<button type="submit">` for the submit (keeps Enter-to-submit and the handler's `submit` event).
+- ❌ Never a bare `<button>` (or `<button type="submit">`) for a non-submit action inside a form.
+
 **Input names must exactly match the column `systemName` values in the MixDB table.** Call `GetMixDbBySystemName(includeColumns: true)` to confirm them before writing the form.
 
 ---
@@ -200,5 +226,6 @@ new FormData(form).forEach(function (v, k) {
 ## Critical Don'ts (forms-specific)
 
 - ❌ Never use a typed ViewModel in a Form template — form templates require `@model dynamic`
+- ❌ Never use `<button>` for a non-submit action inside a `<form>` — it defaults to `type="submit"` and submits the form; use `<a href="#" role="button">` + `preventDefault()` (see "Buttons inside a form")
 
 The other forms-specific rules are stated once in their sections above: both `class="frm-mixdb-ajax"` and `data-mixdb-table` are mandatory (attribute table); keep the JavaScript handler in the Master layout only ("JavaScript handler" section); public forms post to `api/v1/rest/mixdb/data/{tableName}`, never the permission-checked data-source endpoint ("API endpoint called by the handler"); never include the server-auto-set `id` / `created_date_time` / `created_by` ("Server-side handling"); and `required`/default + JS coercion for `Integer`/`Double` number inputs ("Numeric fields").
