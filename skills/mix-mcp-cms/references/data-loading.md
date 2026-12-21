@@ -85,6 +85,8 @@ Use this endpoint for **public HTML form submissions** (contact forms, newslette
 **Body:** flat JSON object — one key per column (`column_system_name: value`)  
 **Returns:** `int` — the new row's `id`
 
+🚨 CRITICAL RULE: this route is **POST-only** (insert). There is no `GET` list, `GET /{id}`, `PUT` or `DELETE` on `/api/v1/rest/mixdb/data/{tableName}` — they all return **404**. For anything else from the browser (listing or polling rows, reading one row, updating a heartbeat row, deleting) use **Path E**: `POST /api/v1/rest/data-source/master/table/{tableName}/filter`, `GET|PUT|DELETE …/{id}`. Path E is anonymous too when the table's permission lists are empty.
+
 Auto-sets `created_by` from the authenticated user's JWT (`MixClaims.UserName`), or `"public"` for anonymous requests.  
 Works with both internal MixDb tables and tables linked to an external DataSource — resolves the connection string automatically.
 
@@ -102,8 +104,9 @@ fetch('/api/v1/rest/mixdb/data/my_site_contacts', {
 ```
 
 > **When to use Path F vs. Path E:**  
-> - Path F → anonymous form submissions; no API key; write-only  
-> - Path E → authenticated reads, updates, deletes, paginated queries
+> - Path F → anonymous form submissions; no API key; **insert only**  
+> - Path E → reads, updates, deletes, paginated queries — anonymous when the table's permission lists are empty, otherwise API key / JWT
+> - Live presence / heartbeat (one row per visitor, updated every few seconds): insert once (Path E `POST` returns the bare new id), then `PUT …/{id}`; poll with `POST …/filter` and `{ "pageSize": 200, "sortBy": "id", "direction": "desc", "queries": [{ "fieldName": "room_code", "value": "HALL", "operator": "=" }] }` — the response is `{ items, pagingData }`. For real-time positions prefer a hub room (`ClientLobbyHub.JoinOrCreateRoom` + `Broadcast`, see mix-mcp-ai `realtime-hubs.md`) and keep the table as the fallback.
 
 ---
 
